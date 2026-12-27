@@ -1,89 +1,106 @@
 # Food Delivery Time Prediction
 
-Predict how many **minutes** a food delivery will take, given the order details —
-who is delivering it, how far it has to travel, the weather, traffic, time of day,
-and more. Framed as a **supervised regression** problem and solved end-to-end, from
-raw messy data to a saved model ready for inference.
+A machine-learning application that estimates how long a food delivery will take using historical delivery data, rider details, Haversine-based distance, traffic, weather, order time and other operational conditions.
 
----
+## Streamlit web app
 
-## Results
+- **Predict ETA:** Enter a single order using distance in km or restaurant/customer coordinates.
+- **Traffic scenarios:** Compare the same order under Low, Medium, High and Jam traffic.
+- **Batch predictions:** Upload a CSV of orders and download estimated minutes.
+- **Model insights:** Review held-out metrics, sample predictions, feature importance and original model comparisons.
 
-Four models were trained and compared. XGBoost (with tuned hyperparameters) came out on top.
+## Model performance
 
-| Model | Test R² | Test RMSE (min) | Train R² | Notes |
-|---|---|---|---|---|
-| Linear Regression | 0.57 | 6.21 | 0.58 | Baseline — relationships aren't linear |
-| Decision Tree | 0.67 | 5.46 | 1.00 | Overfits (memorises the training set) |
-| Random Forest | 0.82 | 4.03 | 0.97 | Big gain — averaging tames overfitting |
-| **XGBoost (tuned)** | **0.83** | **3.91** | 0.85 | Best score *and* healthiest train/test gap |
+Original notebook comparison (held-out test set):
 
-*RMSE is in minutes, so the final model is off by roughly 4 minutes on average.*
+| Model | Test R² | Test RMSE (min) | Train R² |
+|---|---:|---:|---:|
+| Linear Regression | 0.57 | 6.21 | 0.58 |
+| Decision Tree | 0.67 | 5.46 | 1.00 |
+| Random Forest | 0.82 | 4.03 | 0.97 |
+| **XGBoost (tuned)** | **0.83** | **3.91** | **0.85** |
 
----
+The saved deployment artifact was regenerated from the original CSV using the notebook's best XGBoost parameters and the same 21 encoded features. Unlike the exploratory notebook, the deployment training script fits missing-value imputation on the training partition only.
 
-## Approach
+| Deployment model metric | Result |
+|---|---:|
+| Test R² | 0.8296 |
+| Test RMSE | 3.9080 min |
+| Test MAE | 3.1116 min |
+| Cleaned orders | 45,162 |
+| Held-out orders | 9,033 |
 
-1. **Load & inspect** the raw data
-2. **Clean** messy text and missing values (e.g. `"conditions Sunny"` → `Sunny`, `"(min) 24"` → `24`)
-3. **EDA** — find which features actually move delivery time
-4. **Feature engineering**
-   - `distance_km` from restaurant/customer coordinates via the **Haversine formula**
-   - `order_hour` extracted from the order timestamp
-5. **Encode** categoricals (ordinal for traffic density, one-hot for the rest) and **scale** features
-6. **Train & compare** Linear Regression, Decision Tree, Random Forest, XGBoost
-7. **Tune** the best model (RandomizedSearchCV), **evaluate** (RMSE, R², Adjusted R²), and **save** it for inference
-
-The maths and reasoning behind each step are explained inline in the notebook.
-
----
-
-## Dataset
-
-The dataset contains historical food-delivery orders with features such as the
-delivery person's age and rating, restaurant and delivery coordinates, weather,
-road-traffic density, vehicle type, order type, festival flag, and city type.
-The target is `Time_taken(min)`.
-
----
+RMSE is the root mean squared error, not a guarantee of prediction accuracy. The app uses user-entered conditions, not live traffic or weather, and Haversine distance is straight-line distance rather than road distance.
 
 ## Tech stack
 
-Python · pandas · NumPy · Matplotlib · seaborn · scikit-learn · XGBoost · joblib
+Python · Streamlit · Pandas · NumPy · Scikit-learn · XGBoost · Joblib · Plotly
 
----
+## Run locally
 
-## How to run
+Use Python 3.12. Clone the repository and open its project directory:
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/<your-username>/food-delivery-time-prediction.git
-cd food-delivery-time-prediction
-
-# 2. (Optional) create a virtual environment
-python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Launch the notebook
-jupyter notebook Food_Delivery_Time_Prediction.ipynb
+git clone https://github.com/aadi006ip-hub/Food-Delivery-Time-Prediction.git
+cd Food-Delivery-Time-Prediction
+python -m venv .venv
 ```
 
-Then update the dataset path in the first load cell to point at your local CSV.
+Activate the environment:
 
----
+- Windows PowerShell: `.venv\Scripts\Activate.ps1`
+- macOS/Linux: `source .venv/bin/activate`
 
-## Repository structure
+Then install the dependencies and launch the app:
 
+```bash
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
 ```
-food-delivery-time-prediction/
-├── README.md
+
+Open the Local URL printed in your terminal. No API credentials, external database, or runtime model training are required. The model and scaler are bundled as a trusted Joblib artifact.
+
+## Streamlit Community Cloud deployment
+
+1. Publish the app files, including all three `artifacts/` files, to your GitHub repository.
+2. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with your GitHub account.
+3. Create an app from `aadi006ip-hub/Food-Delivery-Time-Prediction`.
+4. Select the branch containing these changes and set the main file to `app.py`.
+5. In advanced settings, select Python 3.12. No secrets are required.
+6. Deploy; then check the single-order, batch, and model-insights pages.
+
+## Reproduce the model and run tests
+
+```bash
+python -m pip install -r requirements-dev.txt
+python train_model.py
+python -m pytest -q
+```
+
+The training script reads the original `Food delivery.csv`, cleans the fields, calculates Haversine distance, removes trips of 100 km or more, splits 80/20 with random state 42, imputes from training rows, ordinal-encodes traffic, one-hot encodes the remaining categorical features, scales the 21-column matrix and fits the tuned XGBoost model. It writes the model, scaler, feature schema, metrics and a small held-out sample. Do not load untrusted Joblib or pickle files.
+
+The original exploratory notebook is preserved. Its first load cell references a Google Colab path; change that to `Food delivery.csv` if you want to run the notebook locally.
+
+## Project structure
+
+```text
+Food-Delivery-Time-Prediction/
+├── app.py                              # Streamlit UI
+├── prediction.py                       # Shared preprocessing and inference
+├── train_model.py                      # Reproducible XGBoost training
+├── artifacts/
+│   ├── delivery_model.joblib           # fitted model, scaler and metadata
+│   ├── metrics.json
+│   └── holdout_sample.csv
+├── tests/
+│   ├── test_prediction.py
+│   └── test_app.py
+├── .streamlit/config.toml
+├── .python-version
 ├── requirements.txt
-├── .gitignore
-├── Food_Delivery_Time_Prediction.ipynb   # the full, documented notebook
-├── food_delivery.csv                      # dataset (or link it in the README)
-├── xgb_best.pkl                           # saved best model
-└── standard_scaler.pkl                    # saved scaler
+├── requirements-dev.txt
+├── Food_Delivery_Time_Prediction.ipynb  # original EDA and model research
+├── Food delivery.csv                    # original dataset
+├── README.md
+└── LICENSE
 ```
